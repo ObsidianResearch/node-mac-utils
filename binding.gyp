@@ -8,6 +8,7 @@
           "macOS/mac_utils.mm",
           "macOS/AudioProcessMonitor.m",
           "macOS/MicrophoneUsageMonitor.m",
+          "macOS/DeviceHealth.mm",
         ],
         "xcode_settings": {
           "OTHER_CFLAGS": ["-fobjc-arc"]
@@ -30,7 +31,9 @@
         "-framework CoreFoundation",
         "-framework AppKit",
         "-framework AudioToolbox",
-        "-framework AVFoundation"
+        "-framework AVFoundation",
+        "-framework DiskArbitration",
+        "-framework Security"
       ]
     }
   }, {

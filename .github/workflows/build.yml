@@ -29,6 +29,8 @@ jobs:
         run: npx --yes node-gyp@11 rebuild
       - name: Smoke test the render-device functions
         run: node test-render-devices.js
+      - name: Smoke test the device health read
+        run: node test-device-health.js
       - name: Smoke test the Windows device health read
         run: node test-windows-device-health.js
       - name: Build against Electron 42 headers (the version the adviser app ships)

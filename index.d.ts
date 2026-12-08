@@ -43,6 +43,33 @@ export interface DefaultRenderDeviceResult {
   communications: RenderDevice | null;
 }
 
+/**
+ * The Mac's protection settings, read as the signed-in user for the desktop app's device checks (PM-5705). Each
+ * read mirrors an osquery table without running osquery: nothing is spawned and nothing asks for permission. A
+ * setting is null when it couldn't be read.
+ */
+export interface MacDeviceHealthSettings {
+  /** FileVault is on for the startup data volume (osquery `disk_encryption`). */
+  fileVault: boolean | null;
+  /** Application Firewall: 0 off, 1 on, 2 block all incoming (osquery `alf.global_state`). */
+  firewallGlobalState: number | null;
+  /** Gatekeeper assessments are on, as `spctl --status` reports. */
+  gatekeeper: boolean | null;
+  /** The active `csr-active-config`; 0 when System Integrity Protection is fully on (osquery `sip_config`). */
+  systemIntegrityProtectionConfig: number | null;
+  /** Seconds after the screen saver starts or the display sleeps before a password is needed; -1 when none is. */
+  screenLockGracePeriod: number | null;
+  /** `com.apple.screensaver` `idleTime` for this Mac, in seconds; 0 is never. */
+  screenSaverIdleTime: number | null;
+  /** Display sleep of each power source, in minutes; 0 is never. */
+  displaySleepMinutes: number[] | null;
+  /** `com.apple.SoftwareUpdate` settings, MDM-managed values first. */
+  automaticDownload: boolean | null;
+  automaticallyInstallMacOSUpdates: boolean | null;
+  criticalUpdateInstall: boolean | null;
+  configDataInstall: boolean | null;
+}
+
 /** A reading Windows gave, or why it could not be read. Both null: Windows has no such reading on this device. */
 export interface WindowsReading<T> {
   value: T | null;
@@ -109,3 +136,5 @@ export const makeKeyAndOrderFront: ((...args: unknown[]) => unknown) | undefined
 export const startMonitoringMic: ((...args: unknown[]) => unknown) | undefined;
 /** macOS only. */
 export const stopMonitoringMic: ((...args: unknown[]) => unknown) | undefined;
+/** macOS only: reads on a worker thread, so it never holds up the event loop. */
+export const getMacDeviceHealthSettings: (() => Promise<MacDeviceHealthSettings>) | undefined;
