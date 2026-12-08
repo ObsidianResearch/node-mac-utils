@@ -70,12 +70,62 @@ export interface MacDeviceHealthSettings {
   configDataInstall: boolean | null;
 }
 
+/** A reading Windows gave, or why it could not be read. Both null: Windows has no such reading on this device. */
+export interface WindowsReading<T> {
+  value: T | null;
+  error: string | null;
+}
+
+export interface WindowsRegistryValueRequest {
+  hive: 'HKLM' | 'HKCU';
+  /** The key path below the hive, e.g. `SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion`. Read from the 64-bit view. */
+  key: string;
+  /** The value name; `''` for the key's default value. */
+  name: string;
+}
+
+export interface WindowsRegistryValue extends WindowsRegistryValueRequest {
+  /** A REG_DWORD as a number, a REG_SZ or REG_EXPAND_SZ (unexpanded) as a string; null when missing or unreadable. */
+  value: string | number | null;
+  /** `'access denied'`, another read failure, or null. A missing value has no error. */
+  error: string | null;
+}
+
+export interface WindowsSecurityProduct {
+  name: string;
+  state: 'ON' | 'OFF' | 'SNOOZED' | 'EXPIRED' | 'UNKNOWN';
+  isSignatureUpToDate: boolean;
+}
+
+export interface WindowsDeviceHealthResult {
+  success: boolean;
+  /** `'unsupported'` on macOS and Linux. */
+  error: string | null;
+  /**
+   * The system drive's shell property `System.Volume.BitLockerProtection`, readable without an administrator.
+   * Null with no error when the drive reports no BitLocker state.
+   */
+  bitLockerProtection: WindowsReading<number>;
+  /** Windows Security Center's health of the firewall provider. */
+  firewallHealth: WindowsReading<'GOOD' | 'NOT_MONITORED' | 'POOR' | 'SNOOZE' | 'UNKNOWN'>;
+  /** Every antivirus product Windows Security Center knows. Unreadable on Windows Server, which has no Security Center. */
+  antivirusProducts: WindowsReading<WindowsSecurityProduct[]>;
+  /** One answer per requested value, in the order asked. Empty on macOS and Linux. */
+  registryValues: WindowsRegistryValue[];
+}
+
 export function getRunningInputAudioProcesses(): string[];
 export function getProcessesAccessingMicrophoneWithResult(): AudioProcessResult;
 /** Active, unmuted render sessions. Windows only; macOS and Linux answer an empty list. */
 export function getProcessesAccessingSpeakersWithResult(): RenderProcessResult;
 /** The default render devices. Windows only; macOS and Linux answer `{ success: false, error: 'unsupported' }`. */
 export function getDefaultRenderDevice(): DefaultRenderDeviceResult;
+/**
+ * Reads the laptop's protection settings as the signed-in user, off the JavaScript thread: no prompt, no administrator,
+ * no process started. A reading it cannot take carries an error rather than rejecting the promise.
+ * Windows only; macOS and Linux resolve `{ success: false, error: 'unsupported' }`.
+ */
+export function readWindowsDeviceHealth(registryValues: WindowsRegistryValueRequest[]): Promise<WindowsDeviceHealthResult>;
 
 export const INFO_ERROR_CODE: number;
 export const ERROR_DOMAIN: string;

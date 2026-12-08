@@ -31,6 +31,8 @@ jobs:
         run: node test-render-devices.js
       - name: Smoke test the device health read
         run: node test-device-health.js
+      - name: Smoke test the Windows device health read
+        run: node test-windows-device-health.js
       - name: Build against Electron 42 headers (the version the adviser app ships)
         run: npx --yes node-gyp@11 rebuild --target=42.11.18 --dist-url=https://electronjs.org/headers
       - name: Build as the adviser app's install does (npm run build, the package's own node-gyp 9.4.0)
