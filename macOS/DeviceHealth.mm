@@ -11,7 +11,6 @@
 #import <CoreFoundation/CoreFoundation.h>
 #import <DiskArbitration/DiskArbitration.h>
 #import <Foundation/Foundation.h>
-#import <Security/SecAssessment.h>
 
 #include <climits>
 #include <cstring>
@@ -179,12 +178,19 @@ Maybe<int> ReadFirewall() {
   return result;
 }
 
-// What `spctl --status` reports: Gatekeeper's assessments are on.
+// What `spctl --status` reports: Gatekeeper's assessments are on. SecAssessmentControl is exported by the
+// Security framework but has no header in the SDK, so it is looked up when called: a macOS without it leaves
+// Gatekeeper unknown instead of stopping this module from loading.
 Maybe<bool> ReadGatekeeper() {
   Maybe<bool> result;
+  typedef Boolean (*AssessmentControl)(CFStringRef, void *, CFErrorRef *);
+  AssessmentControl control = (AssessmentControl)dlsym(RTLD_DEFAULT, "SecAssessmentControl");
+  if (control == nullptr) {
+    return result;
+  }
   CFBooleanRef status = nullptr;
   CFErrorRef error = nullptr;
-  if (SecAssessmentControl(CFSTR("ui-status"), &status, &error) && status != nullptr) {
+  if (control(CFSTR("ui-status"), &status, &error) && status != nullptr) {
     result.known = true;
     result.value = CFBooleanGetValue(status);
   }
