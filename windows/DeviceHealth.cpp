@@ -23,7 +23,6 @@
 #pragma comment(lib, "OleAut32.lib")
 #pragma comment(lib, "Propsys.lib")
 #pragma comment(lib, "Shell32.lib")
-#pragma comment(lib, "Wscapi.lib")
 
 static std::wstring Utf8ToWide(const std::string& text) {
     if (text.empty()) return std::wstring();
@@ -110,11 +109,28 @@ static const char* ProviderHealthName(WSC_SECURITY_PROVIDER_HEALTH health) {
     }
 }
 
+typedef HRESULT(WINAPI* WscGetSecurityProviderHealthFunction)(DWORD, PWSC_SECURITY_PROVIDER_HEALTH);
+
 // Security Center's own verdict on the firewall: GOOD when Windows Firewall, or a firewall registered in its place,
-// is on for every network profile.
+// is on for every network profile. wscapi.dll is loaded here rather than linked: Windows Server has none, and a
+// linked import it lacks would stop the whole addon loading there.
 static void ReadFirewallHealth(DeviceHealthReadings& readings) {
+    HMODULE wscapi = LoadLibraryExW(L"wscapi.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
+    if (!wscapi) {
+        readings.firewallError = "Security Center not available";
+        return;
+    }
+    WscGetSecurityProviderHealthFunction getHealth = reinterpret_cast<WscGetSecurityProviderHealthFunction>(
+        GetProcAddress(wscapi, "WscGetSecurityProviderHealth"));
+    if (!getHealth) {
+        readings.firewallError = "Security Center not available";
+        FreeLibrary(wscapi);
+        return;
+    }
+
     WSC_SECURITY_PROVIDER_HEALTH health = WSC_SECURITY_PROVIDER_HEALTH_NOTMONITORED;
-    HRESULT hr = WscGetSecurityProviderHealth(WSC_SECURITY_PROVIDER_FIREWALL, &health);
+    HRESULT hr = getHealth(WSC_SECURITY_PROVIDER_FIREWALL, &health);
+    FreeLibrary(wscapi);
     if (FAILED(hr)) {
         readings.firewallError = HresultError("WscGetSecurityProviderHealth", hr);
         return;
