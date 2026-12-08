@@ -59,6 +59,7 @@ module.exports = {
         makeKeyAndOrderFront: platform_utils.makeKeyAndOrderFront,
         startMonitoringMic: platform_utils.startMonitoringMic,
         stopMonitoringMic: platform_utils.stopMonitoringMic,
+        getMacDeviceHealthSettings: platform_utils.getMacDeviceHealthSettings,
       }
     : {}),
 };
