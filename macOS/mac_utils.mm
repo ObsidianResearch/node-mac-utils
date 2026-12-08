@@ -1,6 +1,7 @@
 #import <AppKit/AppKit.h>
 #import <Foundation/Foundation.h>
 #import "AudioProcessMonitor.h"
+#import "DeviceHealth.h"
 #import "MicrophoneUsageMonitor.h"
 #include <napi.h>
 
@@ -189,6 +190,68 @@ Napi::Value GetRenderProcessesWithResult(const Napi::CallbackInfo& info) {
   return resultObj;
 }
 
+// Reads the Mac's protection settings for the desktop app's device checks (PM-5705) on a worker thread, so the
+// reads never hold up the caller's event loop. Resolves an object with each setting, null where it couldn't be read.
+class DeviceHealthWorker : public Napi::AsyncWorker {
+ public:
+  DeviceHealthWorker(Napi::Env env, Napi::Promise::Deferred deferred)
+      : Napi::AsyncWorker(env), deferred_(deferred) {}
+
+  void Execute() override {
+    @autoreleasepool {
+      settings_ = ReadDeviceHealthSettings();
+    }
+  }
+
+  void OnOK() override {
+    Napi::Env env = Env();
+    Napi::Object result = Napi::Object::New(env);
+    result.Set("fileVault", BooleanOrNull(env, settings_.fileVault));
+    result.Set("firewallGlobalState", NumberOrNull(env, settings_.firewallGlobalState));
+    result.Set("gatekeeper", BooleanOrNull(env, settings_.gatekeeper));
+    result.Set("systemIntegrityProtectionConfig", NumberOrNull(env, settings_.systemIntegrityProtectionConfig));
+    result.Set("screenLockGracePeriod", NumberOrNull(env, settings_.screenLockGracePeriod));
+    result.Set("screenSaverIdleTime", NumberOrNull(env, settings_.screenSaverIdleTime));
+    if (settings_.displaySleepMinutes.known) {
+      Napi::Array minutes = Napi::Array::New(env, settings_.displaySleepMinutes.value.size());
+      for (size_t i = 0; i < settings_.displaySleepMinutes.value.size(); i++) {
+        minutes.Set(i, Napi::Number::New(env, (double)settings_.displaySleepMinutes.value[i]));
+      }
+      result.Set("displaySleepMinutes", minutes);
+    } else {
+      result.Set("displaySleepMinutes", env.Null());
+    }
+    result.Set("automaticDownload", BooleanOrNull(env, settings_.automaticDownload));
+    result.Set("automaticallyInstallMacOSUpdates", BooleanOrNull(env, settings_.automaticallyInstallMacOSUpdates));
+    result.Set("criticalUpdateInstall", BooleanOrNull(env, settings_.criticalUpdateInstall));
+    result.Set("configDataInstall", BooleanOrNull(env, settings_.configDataInstall));
+    deferred_.Resolve(result);
+  }
+
+  void OnError(const Napi::Error &error) override { deferred_.Reject(error.Value()); }
+
+ private:
+  static Napi::Value BooleanOrNull(Napi::Env env, const Maybe<bool> &value) {
+    return value.known ? Napi::Boolean::New(env, value.value) : env.Null();
+  }
+
+  template <typename T>
+  static Napi::Value NumberOrNull(Napi::Env env, const Maybe<T> &value) {
+    return value.known ? Napi::Number::New(env, (double)value.value) : env.Null();
+  }
+
+  Napi::Promise::Deferred deferred_;
+  DeviceHealthSettings settings_;
+};
+
+Napi::Value GetMacDeviceHealthSettings(const Napi::CallbackInfo &info) {
+  Napi::Env env = info.Env();
+  Napi::Promise::Deferred deferred = Napi::Promise::Deferred::New(env);
+  DeviceHealthWorker *worker = new DeviceHealthWorker(env, deferred);
+  worker->Queue();
+  return deferred.Promise();
+}
+
 Napi::Object Init(Napi::Env env, Napi::Object exports) {
   exports.Set(Napi::String::New(env, "makeKeyAndOrderFront"),
               Napi::Function::New(env, MakeKeyAndOrderFront));
@@ -207,6 +270,9 @@ Napi::Object Init(Napi::Env env, Napi::Object exports) {
 
   exports.Set(Napi::String::New(env, "getProcessesAccessingSpeakersWithResult"),
               Napi::Function::New(env, GetRenderProcessesWithResult));
+
+  exports.Set(Napi::String::New(env, "getMacDeviceHealthSettings"),
+              Napi::Function::New(env, GetMacDeviceHealthSettings));
 
   return exports;
 }
