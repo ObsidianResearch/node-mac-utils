@@ -19,6 +19,7 @@ const noopPlatformUtils = {
     };
   },
   getDefaultRenderDevice: () => unsupportedDefaultRenderDevice(),
+  readWindowsDeviceHealth: () => unsupportedWindowsDeviceHealth(),
 };
 
 // Windows only; macOS and Linux report it unsupported rather than throw.
@@ -29,6 +30,19 @@ function unsupportedDefaultRenderDevice() {
     console: null,
     communications: null,
   };
+}
+
+// Windows only; macOS and Linux report every reading unsupported rather than throw.
+function unsupportedWindowsDeviceHealth() {
+  const unsupported = { value: null, error: "unsupported" };
+  return Promise.resolve({
+    success: false,
+    error: "unsupported",
+    bitLockerProtection: unsupported,
+    firewallHealth: unsupported,
+    antivirusProducts: unsupported,
+    registryValues: [],
+  });
 }
 
 if (process.platform === "darwin") {
@@ -50,6 +64,9 @@ module.exports = {
   // Windows only: macOS and Linux answer { success: false, error: 'unsupported' }
   getDefaultRenderDevice:
     platform_utils.getDefaultRenderDevice || unsupportedDefaultRenderDevice,
+  // Windows only: macOS and Linux resolve { success: false, error: 'unsupported' }
+  readWindowsDeviceHealth:
+    platform_utils.readWindowsDeviceHealth || unsupportedWindowsDeviceHealth,
   INFO_ERROR_CODE: 1,
   ERROR_DOMAIN: "com.MicrophoneUsageMonitor",
 
