@@ -120,19 +120,21 @@ jobs:
             fs.writeFileSync(promptFile, prompt, {mode: 0o600});
             core.setOutput('prompt_file', promptFile);
             core.setOutput('target_sha', targetSha);
-            await core.summary.addHeading('Release review (advisory)').addCodeBlock(JSON.stringify({tag, targetSha, baseTag, baseSha, warnings: evidence.warnings}, null, 2), 'json').write();
+            // addCodeBlock inserts its text as raw HTML, and tag names and file paths are untrusted.
+            const escapeHtml = value => value.replace(/[&<>]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;'})[c]);
+            await core.summary.addHeading('Release review (advisory)').addCodeBlock(escapeHtml(JSON.stringify({tag, targetSha, baseTag, baseSha, warnings: evidence.warnings}, null, 2)), 'json').write();
 
       - name: Review the supplied evidence
         id: ai
         if: env.HAS_AI_TOKEN == 'true' && steps.evidence.outcome == 'success'
         continue-on-error: true
-        uses: anthropics/claude-code-action/base-action@61a9c274fa7110a66dfafc1bbbced03833eb25fe # v1
+        uses: anthropics/claude-code-action/base-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           prompt_file: ${{ steps.evidence.outputs.prompt_file }}
           show_full_output: 'false'
           claude_args: >-
-            --model claude-sonnet-4-6
+            --model claude-opus-5-6
             --max-turns 3
             --tools ""
             --disallowedTools "mcp__*"
@@ -162,6 +164,7 @@ jobs:
               ]};
               core.warning(result.summary);
             }
-            // Code blocks escape model output: it cannot insert links, images or active HTML into the report.
-            await core.summary.addCodeBlock(JSON.stringify(result, null, 2), 'json')
+            // addCodeBlock inserts its text as raw HTML. Escape it, so model output cannot add links or images to the report.
+            const escapeHtml = value => value.replace(/[&<>]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;'})[c]);
+            await core.summary.addCodeBlock(escapeHtml(JSON.stringify(result, null, 2)), 'json')
               .addRaw('\nAdvisory only. The release owner decides whether to proceed. This job never blocks deployment.\n').write();
